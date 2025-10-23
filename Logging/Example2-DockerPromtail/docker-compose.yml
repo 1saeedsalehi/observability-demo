@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  # Loki - Log aggregation system
+  loki:
+    image: grafana/loki:2.9.3
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./loki-config.yaml:/etc/loki/local-config.yaml
+    networks:
+      - loki
+
+  # Promtail - Log collector
+  promtail:
+    image: grafana/promtail:2.9.3
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./promtail-config.yml:/etc/promtail/config.yml
+    command: -config.file=/etc/promtail/config.yml
+    networks:
+      - loki
+    depends_on:
+      - loki
+
+  # Grafana - Visualization dashboard
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ADMIN_USER=admin
+    volumes:
+      - ./grafana-datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml
+    networks:
+      - loki
+    depends_on:
+      - loki
+
+  # .NET Application
+  dotnet-app:
+    build:
+      context: ./DockerLogApp
+      dockerfile: Dockerfile
+    labels:
+      logging: "promtail"
+      app: "docker-log-app"
+      env: "docker"
+    networks:
+      - loki
+    depends_on:
+      - promtail
+
+networks:
+  loki:
+    driver: bridge
+
